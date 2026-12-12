@@ -1,0 +1,7 @@
+# Eidos projects kept online rather than in this repository. Each path is brought in from its server when the
+# repository is opened in Eidos MD or with `eidos sync pull`. Written by Eidos MD; change it from the app.
+projects:
+  - path: Blueprints
+    service: https://online.eidosmd.com
+    project: 8dcd25dea23341fb
+    name: Jira Sync
