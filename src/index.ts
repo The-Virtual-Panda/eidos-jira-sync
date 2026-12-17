@@ -54,6 +54,7 @@ import { lift, onSite, pause, pauseOf, pauses, refusalOf, type Pause } from './p
 import { matchBoardChange, matchChange, type BoardMatch, type MatchList, type MatchMode } from './reshape.ts';
 import { carriesSprints, readBoardSprints, SPRINT_SIDE } from './sprints.ts';
 import type { AssetsApi, BacklogApi, CommentsApi, TaskView } from './types.ts';
+import { automationSteps, pulledIn } from './automations.ts';
 
 // What a draft reads of the board. One for a connection that has pulled before leaves out that the board is scrum, so saving
 // its mapping for any other reason never turns its sprints into Backlog sprints: it stays as it works until the person moves it (Jira REQ26, REQ27).
@@ -505,7 +506,9 @@ const entry: CliEntry = {
       pull: async (name, options = {}) => {
         const out: Done[] = [];
         for (const connection of pullConnections(host, name)) {
-          out.push((await run(await contextFor(host, connection), true, options)).done!);
+          const done = (await run(await contextFor(host, connection), true, options)).done!;
+          out.push(done);
+          pulledIn(host, connection, done);
           // a pull of some issues leaves the rest of the last fetch standing, those it brought in aside
           const plan = fetched.get(connection.name);
           if (!options.only) fetched.delete(connection.name);
@@ -1486,6 +1489,7 @@ const entry: CliEntry = {
             const only = options.only === undefined ? undefined : new Set(options.only.split(',').map((key) => key.trim().toUpperCase()).filter(Boolean));
             for (const connection of pullConnections(host, name)) {
               const result = await run(await contextFor(host, connection), options.dryRun !== true, { full: options.full === true, keepLocal: options.keepLocal === true, ...(only ? { only } : {}) });
+              if (result.done) pulledIn(host, connection, result.done);
               out.push(result.done ?? result.plan);
             }
             if (options.json) return json(out);
@@ -1804,7 +1808,8 @@ const entry: CliEntry = {
     const stopAutoSync = host.serving ? startAutoSync(host, api) : null;
 
     return {
-      api,
+      // the step and the trigger Jira Sync offers Automations ([Automations] / More Actions REQ15, More Triggers REQ11)
+      api: { ...api, automations: automationSteps(api) },
       dispose: () => {
         for (const timer of timers) clearTimeout(timer);
         stopAutoSync?.();
